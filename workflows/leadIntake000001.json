@@ -1,0 +1,415 @@
+{
+  "id": "leadIntake000001",
+  "name": "Lead intake",
+  "active": false,
+  "nodes": [
+    {
+      "id": "8030dc84-eed5-534a-b526-5e816085960b",
+      "name": "Lead webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "70c237d0-b08d-5610-aeb4-147da4240dac"
+    },
+    {
+      "id": "fa7109be-a040-518f-ab91-fdfb0bb13210",
+      "name": "Raw body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// The signature covers the exact bytes, so read the raw body the webhook stored as binary.\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst raw = buf.toString('utf8');\nlet body = null;\ntry { body = JSON.parse(raw); } catch (e) { body = null; }\nreturn [{ json: { rawBody: raw, headers: $input.first().json.headers, body } }];"
+      }
+    },
+    {
+      "id": "e80f8d6c-c48f-53b3-8607-c9363491c616",
+      "name": "Verify signature",
+      "type": "n8n-nodes-ops-toolkit.verifySignature",
+      "typeVersion": 1,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "scheme": "standardWebhooks",
+        "secret": "={{ $env.LEAD_WEBHOOK_SECRET }}",
+        "rawBody": "={{ $json.rawBody }}",
+        "headers": "={{ $json.headers }}",
+        "tolerance": 300
+      }
+    },
+    {
+      "id": "83458745-5547-5930-a19f-db9638452dc6",
+      "name": "401 bad signature",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        500
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"invalid signature\", reason: $json._signature.reason }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "65bcc4a4-bc53-522e-8172-ba2f0aed4938",
+      "name": "Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Required fields and shape. The database CHECK on source is the last line: a bad source fails the run,\n// which triggers the error workflow (alert + ops.failures).\nreturn $input.all().map((it) => {\n  const b = it.json.body || {};\n  const errors = [];\n  if (!b.email || !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(b.email)) errors.push('email');\n  if (!b.name || String(b.name).trim().length < 2) errors.push('name');\n  if (!b.source) errors.push('source');\n  return { json: { valid: errors.length === 0, errors, lead: { email: String(b.email || '').trim().toLowerCase(),\n           name: String(b.name || '').trim(), company: b.company || null, source: b.source, message: b.message || '' } } };\n});"
+      }
+    },
+    {
+      "id": "6755d2c0-5f5f-5211-8e5c-0ced7b0ad111",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8e094131-4974-50ea-bee1-42f56d23f926",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "75855566-51ce-5f73-9de5-0d3d53074fbf",
+      "name": "422 invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        500
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"invalid lead\", fields: $json.errors }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      }
+    },
+    {
+      "id": "9e95021a-51a5-56a5-b21a-e98f0cbc9cac",
+      "name": "Dedupe by email",
+      "type": "n8n-nodes-ops-toolkit.opsDedupe",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "key": "={{ $json.lead.email }}",
+        "namespace": "lead-intake",
+        "ttl": 2592000,
+        "normalize": true
+      },
+      "credentials": {
+        "opsRedisApi": {
+          "id": "redisOps00000001",
+          "name": "Ops Redis"
+        }
+      }
+    },
+    {
+      "id": "f98a8ee3-09de-55a1-acab-9ba760ad71f3",
+      "name": "409 duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        500
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"duplicate\" }) }}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "id": "bd0cc32c-eeed-514b-8d61-ace63e27c45a",
+      "name": "Insert lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into leads (email, name, company, source, message) values ($1, $2, $3, $4, $5) on conflict (email) do update set name = excluded.name returning id",
+        "options": {
+          "queryReplacement": "={{ [$json.lead.email, $json.lead.name, $json.lead.company, $json.lead.source, $json.lead.message] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgOps00000000001",
+          "name": "Ops Postgres"
+        }
+      }
+    },
+    {
+      "id": "1ea916d2-61fe-5714-83a2-55d09dd21396",
+      "name": "Slack fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Only what sales needs in Slack; the redactor masks contact details in these fields.\nreturn $input.all().map((it, i) => ({ json: { id: it.json.id, source: $('Validate').all()[i].json.lead.source,\n  message: $('Validate').all()[i].json.lead.message, contact: $('Validate').all()[i].json.lead.email } }));"
+      }
+    },
+    {
+      "id": "774b9866-cea6-57d8-9544-1fbe5101cd80",
+      "name": "Redact for Slack",
+      "type": "n8n-nodes-ops-toolkit.piiRedact",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "kinds": [
+          "email",
+          "phone",
+          "card",
+          "iban"
+        ],
+        "mode": "mask",
+        "skip": "id,source",
+        "summary": false
+      }
+    },
+    {
+      "id": "2180b8aa-b0cf-5d5a-8e48-45afefa90eff",
+      "name": "Notify sales",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: `New lead #${$json.id} (${$json.source})`, message: $json.message, contact: $json.contact }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4bf075eb-3ae9-5585-bf1c-4351254a734f",
+      "name": "201 created",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ id: $('Insert lead').item.json.id }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Lead webhook": {
+      "main": [
+        [
+          {
+            "node": "Raw body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Raw body": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Validate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "401 bad signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Dedupe by email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "422 invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedupe by email": {
+      "main": [
+        [
+          {
+            "node": "Insert lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "409 duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert lead": {
+      "main": [
+        [
+          {
+            "node": "Slack fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack fields": {
+      "main": [
+        [
+          {
+            "node": "Redact for Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redact for Slack": {
+      "main": [
+        [
+          {
+            "node": "Notify sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify sales": {
+      "main": [
+        [
+          {
+            "node": "201 created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "timezone": "UTC",
+    "errorWorkflow": "errorHandler00001"
+  },
+  "pinData": {}
+}

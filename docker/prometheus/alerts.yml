@@ -1,0 +1,22 @@
+groups:
+  - name: n8n
+    rules:
+      - alert: QueueBacklog
+        expr: n8n_scaling_mode_queue_jobs_waiting > 100
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $value }} executions waiting for a worker for 5 minutes: add workers or raise concurrency"}
+      - alert: WorkerDown
+        expr: up{job="n8n-worker"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "n8n worker {{ $labels.instance }} is not reporting"}
+      - alert: FailedExecutions
+        expr: increase(n8n_scaling_mode_queue_jobs_failed[15m]) > 5
+        labels: {severity: warning}
+        annotations: {summary: "{{ $value }} failed executions in 15 minutes (see ops.failures and the error workflow alerts)"}
+      - alert: WebhookErrors
+        expr: sum(rate(traefik_service_requests_total{service=~"n8n-webhook.*",code=~"5.."}[5m])) / sum(rate(traefik_service_requests_total{service=~"n8n-webhook.*"}[5m])) > 0.02
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "More than 2% of webhook requests return 5xx"}

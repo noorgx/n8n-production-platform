@@ -1,0 +1,95 @@
+{
+  "id": "errorHandler00001",
+  "name": "Error handler",
+  "active": false,
+  "nodes": [
+    {
+      "id": "bdfdca0d-61f3-569c-b68b-3d38dc54f1c6",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "69e13e27-6b41-5eb8-8947-ea2ac2e8135d",
+      "name": "Record failure",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into failures (workflow, execution_id, node, message, url) values ($1, $2, $3, $4, $5) returning id",
+        "options": {
+          "queryReplacement": "={{ [$json.workflow.name, String($json.execution.id ?? ''), $json.execution.lastNodeExecuted ?? '', ($json.execution.error?.message ?? 'unknown').slice(0, 500), $json.execution.url ?? ''] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgOps00000000001",
+          "name": "Ops Postgres"
+        }
+      }
+    },
+    {
+      "id": "0cccecf4-b8b0-5399-83bc-9faa98493a8f",
+      "name": "Alert on-call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ severity: 'error', workflow: $('On workflow error').item.json.workflow.name, node: $('On workflow error').item.json.execution.lastNodeExecuted, message: ($('On workflow error').item.json.execution.error?.message ?? '').slice(0, 300), execution: $('On workflow error').item.json.execution.url, failure_id: $json.id }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Record failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record failure": {
+      "main": [
+        [
+          {
+            "node": "Alert on-call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "timezone": "UTC"
+  },
+  "pinData": {}
+}

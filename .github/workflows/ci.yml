@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nodes:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: nodes}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: nodes/package-lock.json}
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -p . --noEmit
+      - run: npm test
+      - run: npm run build
+      - name: Package contents (npm publish needs the owner's npm account)
+        run: npm pack --dry-run 2>&1 | tee pack.txt && grep -q "dist/nodes/Dedupe/Dedupe.node.js" pack.txt
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Workflow rules (error workflow, no secrets, no pinned data, every webhook path responds)
+        run: python3 scripts/lint_workflows.py
+      - name: Workflows are generated from the script (no hand edits drifting)
+        run: python3 scripts/build_workflows.py && git diff --exit-code workflows/ credentials/
+      - name: Prometheus config and alert rules
+        run: docker run --rm -v "$PWD/docker/prometheus:/p" --entrypoint promtool prom/prometheus:v3 check config /p/prometheus.yml
+      - name: Compose file
+        run: docker compose config -q
+
+  end-to-end:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: [nodes, checks]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install pytest==9.2.0 httpx==0.29.0 "psycopg[binary]==3.3.10" reportlab==4.4.4
+      - run: python tests/make_pdfs.py tests/fixtures
+      - name: Start the platform and import the workflows
+        run: bash scripts/setup.sh
+      - name: End to end (leads, signatures, dedupe, error workflow, invoices, report, worker failover, metrics, backup restore)
+        run: pytest -q tests/test_platform.py
+      - name: Load test, 2 workers (k6, SLO thresholds)
+        run: docker run --rm --network host -v "$PWD/loadtest:/s" -e RATE=20 -e DURATION=45s grafana/k6:1.4.2 run --quiet /s/lead_webhook.js
+      - if: failure()
+        run: docker compose logs --tail 150 n8n-main n8n-webhook n8n-worker traefik

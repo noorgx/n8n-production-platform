@@ -1,0 +1,39 @@
+{
+  "name": "n8n-nodes-ops-toolkit",
+  "version": "1.0.0",
+  "description": "n8n community nodes: PII redaction, Redis-backed dedupe, webhook signature verification",
+  "keywords": [
+    "n8n-community-node-package"
+  ],
+  "license": "MIT",
+  "main": "index.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "lint": "eslint nodes credentials",
+    "test": "vitest run"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/OpsRedisApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/PiiRedact/PiiRedact.node.js",
+      "dist/nodes/Dedupe/Dedupe.node.js",
+      "dist/nodes/VerifySignature/VerifySignature.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "ioredis": "^5.11.1",
+    "n8n-workflow": "^3.5.3",
+    "typescript": "5.9",
+    "vitest": "^3.2.7"
+  }
+}
