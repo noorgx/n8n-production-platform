@@ -34,7 +34,7 @@ jobs:
       - name: Workflows are generated from the script (no hand edits drifting)
         run: python3 scripts/build_workflows.py && git diff --exit-code workflows/ credentials/
       - name: Prometheus config and alert rules
-        run: docker run --rm -v "$PWD/docker/prometheus:/p" --entrypoint promtool prom/prometheus:v3 check config /p/prometheus.yml
+        run: docker run --rm -v "$PWD/docker/prometheus:/etc/prometheus" --entrypoint promtool prom/prometheus:v3 check config /etc/prometheus/prometheus.yml
       - name: Compose file
         run: docker compose config -q
 
