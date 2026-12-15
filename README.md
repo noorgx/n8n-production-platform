@@ -20,6 +20,15 @@ n8n 3.6.4 · Redis 8 · Postgres 17 · Traefik 3.8 · Prometheus · Grafana 13 �
 | Custom nodes | 3 nodes, 11 unit tests incl. the Standard Webhooks spec vector; zero runtime dependencies |
 | Workflow lint | 8 rules on every workflow in Git (error workflow set, no secrets, no pinned data, every webhook path responds...) |
 
+## Screenshots
+Local platform after the end-to-end tests (10 passed) and a 2-minute k6 run at 60 req/s (7,201 leads, 0 errors, p95 51 ms).
+
+| | |
+|---|---|
+| ![Workflows](docs/screenshots/01-workflows.png) **4 Git-versioned workflows**, all published; 21,363 production executions incl. the load tests | ![Grafana](docs/screenshots/04-grafana-60rps.png) **Grafana during the run:** queue drained, 2 workers, 0 failed executions, every response 201 |
+| ![Lead](docs/screenshots/02-lead-intake.png) **Lead intake:** custom nodes verify the signature, dedupe by email, redact before Slack; 401 / 422 / 409 branches | ![Invoice](docs/screenshots/03-invoice-intake.png) **Invoice intake:** PDF text, parse, store or send to review |
+| ![Report](docs/screenshots/05-weekly-report-email.png) **Weekly report** email from the scheduled workflow | |
+
 ## Architecture
 
 ```
