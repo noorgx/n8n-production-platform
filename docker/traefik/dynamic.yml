@@ -1,0 +1,32 @@
+# File provider: no Docker socket mounted into Traefik.
+http:
+  routers:
+    webhooks:
+      rule: "Host(`n8n.localhost`) && (PathPrefix(`/webhook/`) || PathPrefix(`/form/`))"
+      service: n8n-webhook
+      middlewares: [webhook-ratelimit, security-headers]
+      priority: 100
+    editor:
+      rule: "Host(`n8n.localhost`)"
+      service: n8n-main
+      middlewares: [security-headers]
+      priority: 10
+  middlewares:
+    webhook-ratelimit:
+      rateLimit:
+        average: 300
+        burst: 600
+    security-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        referrerPolicy: strict-origin-when-cross-origin
+  services:
+    n8n-main:
+      loadBalancer:
+        servers: [{url: "http://n8n-main:5678"}]
+        healthCheck: {path: /healthz, interval: 10s}
+    n8n-webhook:
+      loadBalancer:
+        servers: [{url: "http://n8n-webhook:5678"}]
+        healthCheck: {path: /healthz, interval: 10s}
