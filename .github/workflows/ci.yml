@@ -52,7 +52,9 @@ jobs:
         run: bash scripts/setup.sh
       - name: End to end (leads, signatures, dedupe, error workflow, invoices, report, worker failover, metrics, backup restore)
         run: pytest -q tests/test_platform.py
+      # Regression gate sized for a 2-vCPU runner that also hosts the whole stack (it saturates near 17 req/s).
+      # Capacity numbers (60 req/s at p95 54 ms, ceiling 139 req/s with 4 workers) come from the README's local runs.
       - name: Load test, 2 workers (k6, SLO thresholds)
-        run: docker run --rm --network host -v "$PWD/loadtest:/s" -e RATE=20 -e DURATION=45s grafana/k6:1.4.2 run --quiet /s/lead_webhook.js
+        run: docker run --rm --network host -v "$PWD/loadtest:/s" -e RATE=8 -e DURATION=45s grafana/k6:1.4.2 run --quiet /s/lead_webhook.js
       - if: failure()
         run: docker compose logs --tail 150 n8n-main n8n-webhook n8n-worker traefik
