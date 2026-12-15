@@ -1,0 +1,249 @@
+{
+  "id": "invoiceIntake001",
+  "name": "Invoice intake",
+  "active": false,
+  "nodes": [
+    {
+      "id": "726a139e-57ba-5a70-8424-c4e7ba37883b",
+      "name": "Invoice webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "5153f73b-26fe-5b11-9273-3fea8584d4dc"
+    },
+    {
+      "id": "cac44722-3144-5b61-9aca-9419def419d2",
+      "name": "PDF text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "file",
+        "options": {}
+      }
+    },
+    {
+      "id": "57c61083-9766-56cc-a530-d778b16de597",
+      "name": "Parse invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Supplier PDFs vary; these patterns cover the common 'Invoice No / Date / Total' layouts. Misses go to review.\nreturn $input.all().map((it) => {\n  const t = String(it.json.text || '').replace(/\\r/g, '');\n  const get = (re) => { const m = t.match(re); return m ? m[1].trim() : null; };\n  const vendor = get(/^(?:From|Vendor|Supplier)[:\\s]+(.+)$/mi);\n  const no = get(/Invoice\\s*(?:No\\.?|Number|#)[:\\s]+([A-Z0-9-]+)/i);\n  const date = get(/(?:Invoice\\s*)?Date[:\\s]+(\\d{4}-\\d{2}-\\d{2})/i);\n  const totalRaw = get(/Total(?:\\s*due)?[:\\s]+(?:EUR|USD|GBP)?\\s*([0-9.,]+)/i);\n  const currency = get(/\\b(EUR|USD|GBP)\\b/) || 'EUR';\n  const total = totalRaw ? Number(totalRaw.replace(/,(?=\\d{3}\\b)/g, '').replace(',', '.')) : null;\n  const missing = [['vendor', vendor], ['invoice_no', no], ['total', total]]\n    .filter(([, v]) => v === null || Number.isNaN(v)).map(([k]) => k);\n  return { json: { ok: missing.length === 0, missing, invoice: { vendor, invoice_no: no, invoice_date: date, currency, total } } };\n});"
+      }
+    },
+    {
+      "id": "7ae3a95a-2cb7-55ff-8c9f-e5cef707b830",
+      "name": "Parsed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6b15cd0c-ccd2-52e0-aa59-794bfa54d9cf",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5cc60ca8-be83-5b11-b1c0-8db89bd9d8b6",
+      "name": "Upsert invoice",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        880,
+        220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into invoices (vendor, invoice_no, invoice_date, currency, total) values ($1, $2, $3::date, $4, $5) on conflict (vendor, invoice_no) do update set total = excluded.total returning id, (xmax = 0) as inserted",
+        "options": {
+          "queryReplacement": "={{ [$json.invoice.vendor, $json.invoice.invoice_no, $json.invoice.invoice_date, $json.invoice.currency, $json.invoice.total] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgOps00000000001",
+          "name": "Ops Postgres"
+        }
+      }
+    },
+    {
+      "id": "e813b992-4661-533e-a23d-6bcdb006ecfa",
+      "name": "201 stored",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        220
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ id: $json.id, inserted: $json.inserted }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    },
+    {
+      "id": "d4de7f7d-24bd-5d51-9597-1f3a33bf37c5",
+      "name": "To review queue",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        880,
+        420
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into review_queue (kind, reason, payload) values ('invoice', $1, $2::jsonb) returning id",
+        "options": {
+          "queryReplacement": "={{ ['missing: ' + $json.missing.join(', '), JSON.stringify($json.invoice)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgOps00000000001",
+          "name": "Ops Postgres"
+        }
+      }
+    },
+    {
+      "id": "4ccd1a9b-2bfc-51f7-9c00-ac14ba49b7c6",
+      "name": "202 needs review",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ review_id: $json.id }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Invoice webhook": {
+      "main": [
+        [
+          {
+            "node": "PDF text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF text": {
+      "main": [
+        [
+          {
+            "node": "Parse invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse invoice": {
+      "main": [
+        [
+          {
+            "node": "Parsed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsed?": {
+      "main": [
+        [
+          {
+            "node": "Upsert invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "To review queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert invoice": {
+      "main": [
+        [
+          {
+            "node": "201 stored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "To review queue": {
+      "main": [
+        [
+          {
+            "node": "202 needs review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "timezone": "UTC",
+    "errorWorkflow": "errorHandler00001"
+  },
+  "pinData": {}
+}

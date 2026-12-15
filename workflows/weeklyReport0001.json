@@ -1,0 +1,223 @@
+{
+  "id": "weeklyReport0001",
+  "name": "Weekly report",
+  "active": false,
+  "nodes": [
+    {
+      "id": "8f04e162-121e-5d34-b72a-7f7b3d1a6deb",
+      "name": "Every Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8c2ad76c-65f0-5936-a101-e1cf2e3c35c9",
+      "name": "Run now",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "report-run",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "ee47b64d-9d48-5064-a82d-3998e9aeae02"
+    },
+    {
+      "id": "1f68e3d7-0fd9-547d-8b6e-ad478a7d8108",
+      "name": "Leads by source",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select source, count(*)::int as leads from leads where created_at > now() - interval '7 days' group by 1 order by 2 desc",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgOps00000000001",
+          "name": "Ops Postgres"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "722cc421-f1b3-5f88-bf8a-ff68eaf43f29",
+      "name": "Invoice totals",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select currency, count(*)::int as invoices, sum(total)::float as total from invoices where received_at > now() - interval '7 days' group by 1 order by 1",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgOps00000000001",
+          "name": "Ops Postgres"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "d3082667-2988-5208-a972-42d758078003",
+      "name": "Build HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const leads = $('Leads by source').all().map(i => i.json).filter(r => r.source);\nconst inv = $('Invoice totals').all().map(i => i.json).filter(r => r.currency);\nconst rows = (arr, cols) => arr.map(r => '<tr>' + cols.map(c => `<td>${r[c]}</td>`).join('') + '</tr>').join('')\n  || `<tr><td colspan=\"${cols.length}\">none</td></tr>`;\nconst total = leads.reduce((s, r) => s + r.leads, 0);\nconst html = `<h2>Weekly ops report</h2><p>${total} new leads, ${inv.reduce((s, r) => s + r.invoices, 0)} invoices in the last 7 days.</p>\n<h3>Leads by source</h3><table border=\"1\" cellpadding=\"4\"><tr><th>Source</th><th>Leads</th></tr>${rows(leads, ['source', 'leads'])}</table>\n<h3>Invoices</h3><table border=\"1\" cellpadding=\"4\"><tr><th>Currency</th><th>Invoices</th><th>Total</th></tr>${rows(inv, ['currency', 'invoices', 'total'])}</table>`;\nreturn [{ json: { html, total_leads: total } }];"
+      }
+    },
+    {
+      "id": "3efcb494-c01d-5a05-ac6d-e9859b18c9d7",
+      "name": "Email report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        900,
+        300
+      ],
+      "parameters": {
+        "fromEmail": "ops-bot@example.test",
+        "toEmail": "leadership@example.test",
+        "subject": "=Weekly ops report: {{ $json.total_leads }} new leads",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "smtpMailpit00001",
+          "name": "Mailpit SMTP"
+        }
+      }
+    },
+    {
+      "id": "89f2479a-572c-5bc9-95d8-4a2d943c502e",
+      "name": "200 sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        420
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ sent: true, leads: $('Build HTML').item.json.total_leads }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Monday 07:00": {
+      "main": [
+        [
+          {
+            "node": "Leads by source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Leads by source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leads by source": {
+      "main": [
+        [
+          {
+            "node": "Invoice totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice totals": {
+      "main": [
+        [
+          {
+            "node": "Build HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML": {
+      "main": [
+        [
+          {
+            "node": "Email report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email report": {
+      "main": [
+        [
+          {
+            "node": "200 sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "timezone": "UTC",
+    "errorWorkflow": "errorHandler00001"
+  },
+  "pinData": {}
+}
