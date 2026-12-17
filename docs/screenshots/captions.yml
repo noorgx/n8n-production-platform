@@ -1,0 +1,5 @@
+01-workflows.png: "4 Git-versioned workflows, all published; 21,363 production executions incl. the load tests"
+02-lead-intake.png: "Lead intake: custom nodes verify the signature, dedupe by email, redact before Slack; 401 / 422 / 409 branches"
+03-invoice-intake.png: "Invoice intake: PDF text, parse, store or send to review"
+04-grafana-60rps.png: "Grafana during the run: queue drained, 2 workers, 0 failed executions, every response 201"
+05-weekly-report-email.png: "Weekly report email from the scheduled workflow"
