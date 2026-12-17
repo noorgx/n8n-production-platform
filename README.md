@@ -60,11 +60,25 @@ Local platform after the end-to-end tests (10 passed) and a 2-minute k6 run at 6
 ## Screenshots
 
 <!-- gallery:screenshots:start -->
+5 screenshots from local runs (showcase, not client data).
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/01-workflows.png"><img src="docs/screenshots/01-workflows.png" alt="4 Git-versioned workflows, all published; 21,363 production executions incl. the load tests"></a><br><sub>4 Git-versioned workflows, all published; 21,363 production executions incl. the load tests</sub></td><td width="50%" valign="top"><a href="docs/screenshots/02-lead-intake.png"><img src="docs/screenshots/02-lead-intake.png" alt="Lead intake: custom nodes verify the signature, dedupe by email, redact before Slack; 401 / 422 / 409 branches"></a><br><sub>Lead intake: custom nodes verify the signature, dedupe by email, redact before Slack; 401 / 422 / 409 branches</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/03-invoice-intake.png"><img src="docs/screenshots/03-invoice-intake.png" alt="Invoice intake: PDF text, parse, store or send to review"></a><br><sub>Invoice intake: PDF text, parse, store or send to review</sub></td><td width="50%" valign="top"><a href="docs/screenshots/04-grafana-60rps.png"><img src="docs/screenshots/04-grafana-60rps.png" alt="Grafana during the run: queue drained, 2 workers, 0 failed executions, every response 201"></a><br><sub>Grafana during the run: queue drained, 2 workers, 0 failed executions, every response 201</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/05-weekly-report-email.png"><img src="docs/screenshots/05-weekly-report-email.png" alt="Weekly report email from the scheduled workflow"></a><br><sub>Weekly report email from the scheduled workflow</sub></td></tr>
+</table>
 <!-- gallery:screenshots:end -->
 
 ## Architecture
 
 <!-- gallery:architecture:start -->
+Nine draw.io diagrams; source in `docs/diagrams/architecture.drawio`. Click for full size.
+
+<table>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/1-context.png"><img src="docs/diagrams/1-context.png" alt="1. System context"></a><br><sub>1. System context</sub></td><td width="33%" valign="top"><a href="docs/diagrams/2-containers.png"><img src="docs/diagrams/2-containers.png" alt="2. Containers"></a><br><sub>2. Containers</sub></td><td width="33%" valign="top"><a href="docs/diagrams/3-deployment.png"><img src="docs/diagrams/3-deployment.png" alt="3. Deployment"></a><br><sub>3. Deployment</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/4-data-flow.png"><img src="docs/diagrams/4-data-flow.png" alt="4. Data flow"></a><br><sub>4. Data flow</sub></td><td width="33%" valign="top"><a href="docs/diagrams/5-sequence.png"><img src="docs/diagrams/5-sequence.png" alt="5. Sequence"></a><br><sub>5. Sequence</sub></td><td width="33%" valign="top"><a href="docs/diagrams/6-use-cases.png"><img src="docs/diagrams/6-use-cases.png" alt="6. Use cases"></a><br><sub>6. Use cases</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/7-modules.png"><img src="docs/diagrams/7-modules.png" alt="7. Modules"></a><br><sub>7. Modules</sub></td><td width="33%" valign="top"><a href="docs/diagrams/8-data-model.png"><img src="docs/diagrams/8-data-model.png" alt="8. ERD"></a><br><sub>8. ERD</sub></td><td width="33%" valign="top"><a href="docs/diagrams/9-state-machines.png"><img src="docs/diagrams/9-state-machines.png" alt="9. State machine"></a><br><sub>9. State machine</sub></td></tr>
+</table>
 <!-- gallery:architecture:end -->
 
 ## Run it
@@ -99,6 +113,11 @@ Cost (estimate):
 ## Decisions
 
 <!-- gallery:decisions:start -->
+- [1. n8n in queue mode: main, webhook processor, workers](docs/adr/0001-queue-mode.md)
+- [2. Traefik with the file provider](docs/adr/0002-traefik-file-provider.md)
+- [3. Custom nodes as one community package with no runtime dependencies](docs/adr/0003-custom-nodes.md)
+- [4. Workflows are files in Git, linted and tested in CI](docs/adr/0004-workflows-in-git.md)
+- [5. One error workflow, Prometheus alerts, nightly backups with a tested restore](docs/adr/0005-errors-alerts-backups.md)
 <!-- gallery:decisions:end -->
 
 ## Limits
